@@ -1,3 +1,4 @@
+import UIKit
 import WebKit
 import XCTest
 @testable import KodifChat
@@ -5,6 +6,17 @@ import XCTest
 /// Loads the real page (`loadHTMLString` on the https base URL, a module script) with stub widget bundles and checks
 /// the bridge both ways, link interception, unread counting and a bundle that fails to load.
 final class WebViewIntegrationTests: XCTestCase {
+    @MainActor private var window: UIWindow?
+
+    override func tearDown() async throws {
+        await MainActor.run {
+            window?.isHidden = true
+            window = nil
+            resetChat()
+        }
+        try await super.tearDown()
+    }
+
     /// Plays the widget: takes over KodifChatNative, replays what the page buffered, asks for a token, posts a reply.
     private let stubWidget = """
     window.ShippedAI = { ChatWidget: function (options) {
@@ -41,7 +53,25 @@ final class WebViewIntegrationTests: XCTestCase {
     @MainActor
     private func makeSession(bundle: String) throws -> KodifChatSession {
         let url = try XCTUnwrap(URL(string: "data:text/javascript;base64," + Data(bundle.utf8).base64EncodedString()))
-        return KodifChatSession(configuration: .init(integrationId: "test-integration", environment: .custom(bundleURL: url)))
+        let session = KodifChatSession(configuration: .init(integrationId: "test-integration", environment: .custom(bundleURL: url)))
+        show(session)
+        return session
+    }
+
+    /// Keep WebKit visible while exercising real module loading; an offscreen web view can be suspended by iOS.
+    @MainActor
+    private func show(_ session: KodifChatSession) {
+        if window == nil {
+            let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+            let host = scene.map { UIWindow(windowScene: $0) } ?? UIWindow(frame: UIScreen.main.bounds)
+            host.rootViewController = UIViewController()
+            window = host
+        }
+        guard let host = window, let container = host.rootViewController?.view else { return }
+        session.webView.frame = container.bounds
+        session.webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        container.addSubview(session.webView)
+        host.makeKeyAndVisible()
     }
 
     @MainActor
@@ -135,6 +165,7 @@ final class WebViewIntegrationTests: XCTestCase {
         let first = expectation(description: "first load reported unavailable")
         recorder.onUnavailable = { first.fulfill() }
         let session = KodifChatSession(configuration: .init(integrationId: "i", environment: .custom(bundleURL: bundleURL)))
+        show(session)
         defer { session.invalidate() }
         await fulfillment(of: [first], timeout: Self.firstLoadTimeout)
 

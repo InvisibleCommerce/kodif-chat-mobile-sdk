@@ -268,7 +268,7 @@ The widget and the native code talk through a small, versioned message protocol:
 xcodebuild test -scheme KodifChat -destination 'platform=iOS Simulator,name=iPhone 16'
 open ios/Example/KodifChatExample.xcodeproj # after editing ios/Example/project.yml, run `xcodegen generate` there
 
-# Android (JDK 17, Android SDK 35)
+# Android (JDK 17, Android SDK 36)
 cd android
 ./gradlew :kodifchat:testDebugUnitTest :kodifchat:lint :example:assembleDebug
 ./gradlew :kodifchat:connectedDebugAndroidTest # with an emulator or device attached

@@ -1,6 +1,5 @@
 plugins {
     alias(libs.plugins.android.library)
-    alias(libs.plugins.kotlin.android)
     `maven-publish`
 }
 
@@ -13,7 +12,7 @@ val publishVersion = System.getenv("VERSION").takeIf { isJitPack && !it.isNullOr
 
 android {
     namespace = "ai.kodif.chat"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         minSdk = 24
@@ -55,7 +54,7 @@ kotlin {
     explicitApi()
     compilerOptions {
         // Java implementations of KodifChatListener get its default methods.
-        freeCompilerArgs.add("-Xjvm-default=all")
+        jvmDefault.set(org.jetbrains.kotlin.gradle.dsl.JvmDefaultMode.NO_COMPATIBILITY)
     }
 }
 
