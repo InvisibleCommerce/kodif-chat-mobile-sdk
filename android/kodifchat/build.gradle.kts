@@ -12,7 +12,7 @@ val publishVersion = System.getenv("VERSION").takeIf { isJitPack && !it.isNullOr
 
 android {
     namespace = "ai.kodif.chat"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         minSdk = 24
