@@ -52,7 +52,7 @@ final class WebViewIntegrationTests: XCTestCase {
 
     @MainActor
     private func makeSession(bundle: String) throws -> KodifChatSession {
-        let url = try XCTUnwrap(URL(string: "data:text/javascript;base64," + Data(bundle.utf8).base64EncodedString()))
+        let url = try bundleURL(bundle)
         let session = KodifChatSession(configuration: .init(integrationId: "test-integration", environment: .custom(bundleURL: url)))
         show(session)
         return session
@@ -61,17 +61,21 @@ final class WebViewIntegrationTests: XCTestCase {
     /// Keep WebKit visible while exercising real module loading; an offscreen web view can be suspended by iOS.
     @MainActor
     private func show(_ session: KodifChatSession) {
-        if window == nil {
-            let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
-            let host = scene.map { UIWindow(windowScene: $0) } ?? UIWindow(frame: UIScreen.main.bounds)
-            host.rootViewController = UIViewController()
-            window = host
-        }
-        guard let host = window, let container = host.rootViewController?.view else { return }
+        let container = keyWindow().rootViewController!.view!
         session.webView.frame = container.bounds
         session.webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         container.addSubview(session.webView)
+    }
+
+    @MainActor
+    private func keyWindow() -> UIWindow {
+        if let window { return window }
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        let host = scene.map { UIWindow(windowScene: $0) } ?? UIWindow(frame: UIScreen.main.bounds)
+        host.rootViewController = UIViewController()
         host.makeKeyAndVisible()
+        window = host
+        return host
     }
 
     @MainActor
@@ -146,6 +150,52 @@ final class WebViewIntegrationTests: XCTestCase {
     }
 
     @MainActor
+    func testATokenThatCantBeFetchedAnswersAnonymous() async throws {
+        resetChat()
+        defer { resetChat() }
+        KodifChat.tokenProvider = { completion in DispatchQueue.global().async { completion.fail() } }
+        let session = try makeSession(bundle: stubWidget)
+        defer { session.invalidate() }
+
+        let received = try await poll(session.webView) { messages in messages.contains { $0["type"] as? String == "token" } }
+        let token = try XCTUnwrap(received.first { $0["type"] as? String == "token" })
+        XCTAssertEqual(token["id"] as? String, "8d5e2c1a")
+        XCTAssertTrue(token["jwt"] is NSNull)
+    }
+
+    /// A failed fetch leaves the shopper as they were; a nil token is a sign-out, which restarts the chat.
+    @MainActor
+    func testShopperChangedKeepsTheChatWhenTheTokenCantBeFetched() async throws {
+        resetChat()
+        defer { resetChat() }
+        let started = expectation(description: "widget started")
+        let session = try makeSession(bundle: stubWidget)
+        KodifChat.session = session
+        defer {
+            session.invalidate()
+            KodifChat.session = nil
+        }
+        session.onIncoming = { if case .requestToken = $0 { started.fulfill() } }
+        await fulfillment(of: [started], timeout: Self.firstLoadTimeout)
+        _ = try await evaluate(session.webView, "window.__marker = 'page'")
+
+        let kept = expectation(description: "the chat didn't restart")
+        kept.isInverted = true
+        session.onIncoming = { if case .requestToken = $0 { kept.fulfill() } }
+        KodifChat.tokenProvider = { $0.fail() }
+        KodifChat.shopperChanged()
+        await fulfillment(of: [kept], timeout: 1)
+
+        let restarted = expectation(description: "widget restarted")
+        session.onIncoming = { if case .requestToken = $0 { restarted.fulfill() } }
+        KodifChat.tokenProvider = { $0(nil) }
+        KodifChat.shopperChanged()
+        await fulfillment(of: [restarted], timeout: 30)
+        let cleared = try await evaluate(session.webView, "window.__marker === undefined")
+        XCTAssertEqual(cleared as? Bool, true)
+    }
+
+    @MainActor
     func testABundleThatFailsToLoadIsReportedAndReloaded() async throws {
         resetChat()
         defer { resetChat() }
@@ -188,6 +238,10 @@ final class WebViewIntegrationTests: XCTestCase {
                 }
             }
         }
+    }
+
+    private func bundleURL(_ bundle: String) throws -> URL {
+        try XCTUnwrap(URL(string: "data:text/javascript;base64," + Data(bundle.utf8).base64EncodedString()))
     }
 
     @MainActor

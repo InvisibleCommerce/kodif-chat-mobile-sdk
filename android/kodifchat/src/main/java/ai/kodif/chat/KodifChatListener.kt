@@ -18,6 +18,24 @@ public interface KodifChatListener {
 
 /** Fetches the signed-in shopper's JWT from your backend. Never mint tokens in the app. */
 public fun interface TokenProvider {
-    /** Pass the shopper's JWT to [callback] (from any thread), or null for an anonymous shopper. */
-    public fun fetchToken(callback: (String?) -> Unit)
+    /**
+     * Call [callback] (from any thread) with the shopper's JWT, or null for an anonymous shopper. When the token can't
+     * be fetched (offline, a backend error), call [TokenCallback.fail] instead.
+     */
+    public fun fetchToken(callback: TokenCallback)
+}
+
+/** The answer to [TokenProvider.fetchToken]. Call it once. */
+public class TokenCallback internal constructor(
+    private val answer: (String?) -> Unit,
+    private val failure: () -> Unit,
+) : (String?) -> Unit {
+    /** The shopper's JWT, or null for an anonymous shopper. */
+    override fun invoke(jwt: String?): Unit = answer(jwt)
+
+    /**
+     * The token couldn't be fetched. The chat keeps its current shopper: [KodifChat.shopperChanged] changes nothing,
+     * and a chat asking for a token carries on anonymous.
+     */
+    public fun fail(): Unit = failure()
 }
