@@ -1,3 +1,4 @@
+import SafariServices
 import UIKit
 import WebKit
 
@@ -6,8 +7,22 @@ import WebKit
 @MainActor
 public enum KodifChat {
     /// Fetches the signed-in shopper's JWT from your backend: call the completion with it (from any thread), or with
-    /// nil for an anonymous shopper. Never mint tokens in the app.
-    public typealias TokenProvider = (@escaping (String?) -> Void) -> Void
+    /// nil for an anonymous shopper. When the token can't be fetched (offline, a backend error), call
+    /// ``TokenCompletion/fail()`` instead. Never mint tokens in the app.
+    public typealias TokenProvider = (TokenCompletion) -> Void
+
+    /// The answer to a ``TokenProvider``. Call it once, from any thread.
+    public struct TokenCompletion: Sendable {
+        let answer: @Sendable (String?) -> Void
+        let failure: @Sendable () -> Void
+
+        /// The shopper's JWT, or nil for an anonymous shopper.
+        public nonisolated func callAsFunction(_ jwt: String?) { answer(jwt) }
+
+        /// The token couldn't be fetched. The chat keeps its current shopper: ``KodifChat/shopperChanged()`` changes
+        /// nothing, and a chat asking for a token carries on anonymous.
+        public nonisolated func fail() { failure() }
+    }
 
     private(set) static var configuration: Configuration?
     static var session: KodifChatSession?
@@ -57,14 +72,16 @@ public enum KodifChat {
 
     /// Call when the shopper signs in or out. Asks ``tokenProvider``: nil means they signed out, so the chat forgets
     /// the previous shopper (its data on this device is cleared). Either way the chat restarts with the new shopper.
+    /// A failed fetch (``TokenCompletion/fail()``) leaves the chat as it is.
     public static func shopperChanged() {
         guard let tokenProvider else {
             Task { await restart(signedOut: true) }
             return
         }
-        tokenProvider { @Sendable jwt in
-            Task { @MainActor in await restart(signedOut: jwt == nil) }
-        }
+        tokenProvider(TokenCompletion(
+            answer: { jwt in Task { @MainActor in await restart(signedOut: jwt == nil) } },
+            failure: {}
+        ))
     }
 
     private static func restart(signedOut: Bool) async {
@@ -93,6 +110,50 @@ public enum KodifChat {
         }
         if session?.hostController?.viewIfLoaded?.window != nil { return }
         presenter.present(KodifChatViewController(), animated: animated)
+    }
+
+    /// Presents the chat full screen from the key window's topmost view controller.
+    public static func present(animated: Bool = true) {
+        guard let presenter = topViewController() else {
+            print("[KodifChat] There's no key window to present the chat from.")
+            return
+        }
+        present(from: presenter, animated: animated)
+    }
+
+    /// Closes the chat, as its close button does: a presented ``KodifChatViewController`` or a ``KodifChatView``.
+    public static func dismiss() {
+        session?.hostController?.dismissChat()
+    }
+
+    /// Opens a link the way the chat does when ``KodifChatDelegate/kodifChat(openURL:)`` doesn't handle it: http and
+    /// https in an in-app Safari view, mailto, tel, sms and FaceTime with the system. Other schemes are ignored.
+    public static func openLink(_ url: URL) {
+        switch url.scheme?.lowercased() {
+        case "http", "https":
+            if let presenter = topViewController() {
+                presenter.present(SFSafariViewController(url: url), animated: true)
+            } else {
+                UIApplication.shared.open(url)
+            }
+        case "mailto", "tel", "sms", "facetime", "facetime-audio":
+            UIApplication.shared.open(url)
+        default:
+            break
+        }
+    }
+
+    /// The chat when it's on screen, else the key window's root; then whatever either is presenting.
+    private static func topViewController() -> UIViewController? {
+        let host = session?.hostController
+        var top: UIViewController? = host?.viewIfLoaded?.window != nil
+            ? host
+            : UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+                .flatMap(\.windows).first(where: \.isKeyWindow)?.rootViewController
+        while let presented = top?.presentedViewController, !presented.isBeingDismissed {
+            top = presented
+        }
+        return top
     }
 
     static func sharedSession() -> KodifChatSession? {
