@@ -10,6 +10,15 @@ updates:
       android:
         update-types: ["minor", "patch"]
 
+  # The Flutter plugin's Dart packages (the example app's are pinned by the plugin's).
+  - package-ecosystem: "pub"
+    directory: "/flutter"
+    schedule:
+      interval: "daily"
+    groups:
+      flutter:
+        update-types: ["minor", "patch"]
+
   # The Swift package currently has no external dependencies.
   - package-ecosystem: "github-actions"
     directory: "/"

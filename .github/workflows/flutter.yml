@@ -1,0 +1,104 @@
+name: Flutter
+
+# The plugin builds against the released native SDKs, so only its own files can change these results.
+on:
+  push:
+    branches: [main]
+    paths: ["flutter/**", ".github/workflows/flutter.yml", ".github/scripts/boot-ios-simulator.sh"]
+  pull_request:
+    paths: ["flutter/**", ".github/workflows/flutter.yml", ".github/scripts/boot-ios-simulator.sh"]
+
+concurrency:
+  group: flutter-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: flutter
+
+jobs:
+  dart:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - run: flutter pub get
+
+      - name: Generated Pigeon code is current
+        run: |
+          dart run pigeon --input pigeon/messages.dart
+          git diff --exit-code -- .
+
+      # Not lib/src: messages.g.dart is Pigeon's output exactly as generated (the step above), so never format it.
+      - run: dart format --output none --set-exit-if-changed lib/kodif_chat.dart test example/lib example/integration_test pigeon
+
+      - run: flutter analyze
+
+      - run: flutter test
+
+  android:
+    needs: dart # the device jobs are the slow, paid ones: skip them when the Dart checks fail
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Enable KVM
+        working-directory: .
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      # Builds the example app and runs the integration test on it.
+      - name: Integration test (API 34 emulator)
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          working-directory: flutter/example
+          script: flutter test integration_test -d emulator-5554
+
+  ios:
+    needs: dart
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Pick and boot an iPhone simulator
+        id: simulator
+        working-directory: .
+        run: |
+          udid=$(.github/scripts/boot-ios-simulator.sh)
+          echo "udid=$udid" >> "$GITHUB_OUTPUT"
+
+      # Builds the example app and runs the integration test on it.
+      - name: Integration test
+        working-directory: flutter/example
+        run: flutter test integration_test -d ${{ steps.simulator.outputs.udid }}

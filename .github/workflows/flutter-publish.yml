@@ -1,0 +1,36 @@
+# Publishes the Flutter plugin to pub.dev when a `kodif_chat-vX.Y.Z` tag is pushed. pub.dev trusts this repository's
+# GitHub OIDC token for that tag pattern (the package's Admin tab, "Automated publishing"), so no secret is stored.
+# The first version is published by hand (`flutter pub publish` in flutter/), since the package must exist first.
+name: Publish Flutter plugin
+
+on:
+  push:
+    tags: ["kodif_chat-v[0-9]+.[0-9]+.[0-9]+*"]
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      id-token: write
+    defaults:
+      run:
+        working-directory: flutter
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Tag matches the pubspec version
+        run: |
+          version=$(sed -n 's/^version: //p' pubspec.yaml)
+          test "${GITHUB_REF_NAME}" = "kodif_chat-v${version}" || { echo "Tag ${GITHUB_REF_NAME} isn't kodif_chat-v${version}"; exit 1; }
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+
+      # pub.dev exchanges this workflow's OIDC token for a publishing token.
+      - uses: dart-lang/setup-dart@v1
+
+      - run: flutter pub get
+
+      - run: flutter pub publish --force

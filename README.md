@@ -6,6 +6,7 @@ sign-in, links, voice mode, attachments, and an unread-reply count.
 
 - iOS 15+, Swift Package Manager: `KodifChat`
 - Android 7.0+ (API 24): `ai.kodif:chat`
+- Flutter: the `kodif_chat` plugin, which calls these two SDKs (see [flutter/README.md](flutter/README.md))
 
 You need the **integration id** of your web chat channel (in your Kodif dashboard's web chat settings).
 
