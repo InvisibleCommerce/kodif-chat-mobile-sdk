@@ -119,6 +119,13 @@ final class WebViewIntegrationTests: XCTestCase {
     func testABundleThatFailsToLoadIsReportedAndReloaded() async throws {
         resetChat()
         defer { resetChat() }
+        // Assert that the cold WebKit process can execute a module before testing its error callbacks.
+        let ready = expectation(description: "WebKit module execution ready")
+        let warmup = try makeSession(bundle: stubWidget)
+        warmup.onIncoming = { if case .requestToken = $0 { ready.fulfill() } }
+        await fulfillment(of: [ready], timeout: Self.firstLoadTimeout)
+        warmup.invalidate()
+
         // Module scripts reject a non-JavaScript MIME type and report it through onerror. This exercises a real
         // bundle-load failure without depending on a cold simulator's networking or connection timeouts.
         let recorder = Recorder()
