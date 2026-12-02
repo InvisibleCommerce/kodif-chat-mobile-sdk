@@ -119,11 +119,11 @@ final class WebViewIntegrationTests: XCTestCase {
     func testABundleThatFailsToLoadIsReportedAndReloaded() async throws {
         resetChat()
         defer { resetChat() }
-        // Nothing listens on port 1, so the connection is refused at once (like a device that's offline) and the
-        // module script's onerror reports it. Loopback, so it doesn't depend on the runner's DNS.
+        // Module scripts reject a non-JavaScript MIME type and report it through onerror. This exercises a real
+        // bundle-load failure without depending on a cold simulator's networking or connection timeouts.
         let recorder = Recorder()
         KodifChat.delegate = recorder
-        let bundleURL = try XCTUnwrap(URL(string: "https://127.0.0.1:1/chat-widget.js"))
+        let bundleURL = try XCTUnwrap(URL(string: "data:text/plain,not-javascript"))
 
         let first = expectation(description: "first load reported unavailable")
         recorder.onUnavailable = { first.fulfill() }
