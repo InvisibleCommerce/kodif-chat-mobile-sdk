@@ -1,0 +1,20 @@
+version: 2
+
+updates:
+  # Android libraries, plugins, version catalog and Gradle wrapper.
+  - package-ecosystem: "gradle"
+    directory: "/android"
+    schedule:
+      interval: "daily"
+    groups:
+      android:
+        update-types: ["minor", "patch"]
+
+  # The Swift package currently has no external dependencies.
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "daily"
+    groups:
+      actions:
+        update-types: ["minor", "patch"]
