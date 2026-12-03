@@ -14,7 +14,7 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # The runner's default Xcode, with an iPhone simulator on the runtime that matches its SDK (names change between
       # images). A newer runtime than the SDK runs WebKit very slowly: its processes took over a minute to launch.
