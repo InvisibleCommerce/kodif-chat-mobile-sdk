@@ -54,7 +54,7 @@ kotlin {
     explicitApi()
     compilerOptions {
         // Java implementations of KodifChatListener get its default methods.
-        freeCompilerArgs.add("-Xjvm-default=all")
+        jvmDefault.set(org.jetbrains.kotlin.gradle.dsl.JvmDefaultMode.NO_COMPATIBILITY)
     }
 }
 

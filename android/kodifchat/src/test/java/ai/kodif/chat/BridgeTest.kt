@@ -103,5 +103,13 @@ class BridgeTest {
 
     /** Same JSON, whatever the key order. */
     private fun assertJson(expected: String, actual: String) =
-        assertEquals(JSONObject(expected).toMap(), JSONObject(actual).toMap())
+        assertEquals(jsonValue(JSONObject(expected)), jsonValue(JSONObject(actual)))
+
+    // Use the Android JSON API: the JVM-only JSONObject.toMap is not on AGP's Android compile classpath.
+    private fun jsonValue(value: Any?): Any? = when (value) {
+        is JSONObject -> value.keys().asSequence().associateWith { jsonValue(value.get(it)) }
+        is JSONArray -> (0 until value.length()).map { jsonValue(value.get(it)) }
+        JSONObject.NULL -> null
+        else -> value
+    }
 }
