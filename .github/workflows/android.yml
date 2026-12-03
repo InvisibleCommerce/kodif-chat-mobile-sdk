@@ -24,7 +24,7 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
 
       - name: Unit tests, lint, example app
         run: ./gradlew :kodifchat:testDebugUnitTest :kodifchat:lint :example:assembleDebug
@@ -54,7 +54,7 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
 
       - name: Instrumented tests (API 34 emulator)
         uses: reactivecircus/android-emulator-runner@v2
