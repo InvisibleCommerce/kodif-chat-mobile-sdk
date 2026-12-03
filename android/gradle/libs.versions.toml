@@ -1,14 +1,14 @@
 [versions]
-agp = "8.7.3"
-kotlin = "2.1.0"
+agp = "9.5.3"
+kotlin = "2.4.21"
 webkit = "1.12.1"
-browser = "1.8.0"
-appcompat = "1.7.0"
+browser = "1.10.0"
+appcompat = "1.8.0"
 activity = "1.9.3"
-fragment = "1.8.5"
+fragment = "1.9.1"
 core = "1.15.0"
 lifecycle = "2.8.7"
-orgJson = "20240303"
+orgJson = "20260814"
 junit = "4.13.2"
 androidxTestJunit = "1.2.1"
 androidxTestRunner = "1.6.2"
@@ -31,4 +31,3 @@ androidx-test-core = { module = "androidx.test:core", version.ref = "androidxTes
 [plugins]
 android-library = { id = "com.android.library", version.ref = "agp" }
 android-application = { id = "com.android.application", version.ref = "agp" }
-kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
