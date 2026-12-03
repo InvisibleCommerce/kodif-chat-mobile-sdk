@@ -2,7 +2,6 @@ import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
 }
 
 // kodif.integrationId / kodif.environment (production, staging, development) in local.properties.
@@ -13,7 +12,7 @@ val localProperties = Properties().apply {
 
 android {
     namespace = "ai.kodif.chat.example"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "ai.kodif.chat.example"
