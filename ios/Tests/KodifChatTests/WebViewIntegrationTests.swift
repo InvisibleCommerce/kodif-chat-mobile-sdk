@@ -68,13 +68,30 @@ final class WebViewIntegrationTests: XCTestCase {
         container.addSubview(session.webView)
     }
 
+    /// The XCTest host often never marks a window key, so ``KodifChat/present()`` (which asks UIKit for the key
+    /// window) would no-op. This window reports itself as key once it's on screen.
+    private final class KeyWindow: UIWindow {
+        override var isKeyWindow: Bool { !isHidden }
+    }
+
     @MainActor
-    private func keyWindow() -> UIWindow {
+    private func keyWindow(reportsKey: Bool = false) -> UIWindow {
         if let window { return window }
-        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
-        let host = scene.map { UIWindow(windowScene: $0) } ?? UIWindow(frame: UIScreen.main.bounds)
-        host.rootViewController = UIViewController()
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let scene = scenes.first { $0.activationState == .foregroundActive } ?? scenes.first
+        let host: UIWindow
+        if reportsKey {
+            host = scene.map { KeyWindow(windowScene: $0) } ?? KeyWindow(frame: UIScreen.main.bounds)
+        } else {
+            host = scene.map { UIWindow(windowScene: $0) } ?? UIWindow(frame: UIScreen.main.bounds)
+        }
+        if let scene {
+            host.frame = scene.coordinateSpace.bounds
+        }
+        let root = UIViewController()
+        host.rootViewController = root
         host.makeKeyAndVisible()
+        root.loadViewIfNeeded()
         window = host
         return host
     }
@@ -206,7 +223,16 @@ final class WebViewIntegrationTests: XCTestCase {
             resetChat()
         }
         KodifChat.configure(integrationId: "test-integration", environment: .custom(bundleURL: try bundleURL(stubWidget)))
-        let root = try XCTUnwrap(keyWindow().rootViewController)
+        let host = keyWindow(reportsKey: true)
+        let root = try XCTUnwrap(host.rootViewController)
+        try await waitUntil {
+            UIApplication.shared.connectedScenes
+                .compactMap { $0 as? UIWindowScene }
+                .flatMap(\.windows)
+                .contains { $0 === host && $0.isKeyWindow }
+        }
+        UIView.setAnimationsEnabled(false)
+        defer { UIView.setAnimationsEnabled(true) }
 
         KodifChat.present(animated: false)
         try await waitUntil { (root.presentedViewController as? KodifChatViewController)?.isBeingPresented == false }
