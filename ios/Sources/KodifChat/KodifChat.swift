@@ -146,14 +146,32 @@ public enum KodifChat {
     /// The chat when it's on screen, else the key window's root; then whatever either is presenting.
     private static func topViewController() -> UIViewController? {
         let host = session?.hostController
-        var top: UIViewController? = host?.viewIfLoaded?.window != nil
-            ? host
-            : UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-                .flatMap(\.windows).first(where: \.isKeyWindow)?.rootViewController
+        var top: UIViewController? = host?.viewIfLoaded?.window != nil ? host : onScreenRootViewController()
         while let presented = top?.presentedViewController, !presented.isBeingDismissed {
             top = presented
         }
         return top
+    }
+
+    /// The key window's root, or a visible normal window's when UIKit hasn't marked one key yet (the XCTest host,
+    /// and the moment before an app becomes active).
+    private static func onScreenRootViewController() -> UIViewController? {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let listed = scenes.flatMap(\.windows)
+        let key = scenes.compactMap(\.keyWindow).first
+            ?? listed.first(where: \.isKeyWindow)
+            ?? visibleWindow(in: listed)
+            ?? visibleWindow(in: everyApplicationWindow())
+        return key?.rootViewController
+    }
+
+    private static func visibleWindow(in windows: [UIWindow]) -> UIWindow? {
+        windows.first { !$0.isHidden && $0.windowLevel == .normal && $0.rootViewController != nil }
+    }
+
+    /// `UIWindowScene.windows` misses a window created without a scene. `UIApplication.windows` still lists it.
+    private static func everyApplicationWindow() -> [UIWindow] {
+        UIApplication.shared.windows
     }
 
     static func sharedSession() -> KodifChatSession? {

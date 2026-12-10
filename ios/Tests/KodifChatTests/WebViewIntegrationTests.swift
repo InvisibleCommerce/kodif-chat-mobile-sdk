@@ -223,14 +223,7 @@ final class WebViewIntegrationTests: XCTestCase {
             resetChat()
         }
         KodifChat.configure(integrationId: "test-integration", environment: .custom(bundleURL: try bundleURL(stubWidget)))
-        let host = keyWindow(reportsKey: true)
-        let root = try XCTUnwrap(host.rootViewController)
-        try await waitUntil {
-            UIApplication.shared.connectedScenes
-                .compactMap { $0 as? UIWindowScene }
-                .flatMap(\.windows)
-                .contains { $0 === host && $0.isKeyWindow }
-        }
+        let root = try XCTUnwrap(keyWindow(reportsKey: true).rootViewController)
         UIView.setAnimationsEnabled(false)
         defer { UIView.setAnimationsEnabled(true) }
 
