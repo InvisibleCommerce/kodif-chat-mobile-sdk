@@ -2,8 +2,6 @@ package ai.kodif.chat
 
 import android.Manifest
 import android.annotation.SuppressLint
-import android.app.Activity
-import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.MutableContextWrapper
@@ -22,7 +20,6 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.annotation.MainThread
-import androidx.browser.customtabs.CustomTabsIntent
 import androidx.webkit.WebViewAssetLoader
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
@@ -61,6 +58,9 @@ internal class KodifChatSession(
             if (!it) Log.w(TAG, "This WebView is too old for the chat (no WEB_MESSAGE_LISTENER); update Android System WebView.")
         }
     }
+
+    /** What links start from: the chat's activity while it's shown, else the application. */
+    val linkContext: Context get() = host?.activity ?: appContext
 
     fun preload() {
         if (bridgeSupported) loadedWebView() else KodifChat.listener?.onUnavailable()
@@ -191,7 +191,8 @@ internal class KodifChatSession(
                 listener?.onClose()
             }
             Bridge.Incoming.Reply -> if (!(isVisible && KodifChat.isForeground)) KodifChat.unreadCount += 1
-            Bridge.Incoming.OpenSettings -> startActivity(
+            Bridge.Incoming.OpenSettings -> Links.start(
+                linkContext,
                 Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", appContext.packageName, null)),
             )
             Bridge.Incoming.Unavailable -> {
@@ -205,35 +206,28 @@ internal class KodifChatSession(
 
     private fun requestToken(id: String) {
         val provider = KodifChat.tokenProvider ?: return send(Bridge.token(id, null))
+        val answer = { jwt: String? -> KodifChat.onMain { send(Bridge.token(id, jwt)) } }
+        val callback = TokenCallback(answer) {
+            Log.w(TAG, "The token provider couldn't fetch a token; continuing anonymous")
+            answer(null)
+        }
         try {
-            provider.fetchToken { jwt -> KodifChat.onMain { send(Bridge.token(id, jwt)) } }
+            provider.fetchToken(callback)
         } catch (e: RuntimeException) {
             Log.w(TAG, "The token provider threw; continuing anonymous", e)
             send(Bridge.token(id, null))
         }
     }
 
-    /** A link left the page: the listener's, else a Custom Tab (http/https) or the system (mailto, tel, …). */
+    /** A link left the page: the listener's, else [Links.open]. */
     private fun openUrl(uri: Uri) {
         if (KodifChat.listener?.onOpenUrl(uri.toString()) == true) return
-        when (uri.scheme?.lowercase()) {
-            "http", "https" -> {
-                val tab = CustomTabsIntent.Builder().setShowTitle(true).build().intent.setData(uri)
-                if (!startActivity(tab)) startActivity(Intent(Intent.ACTION_VIEW, uri))
-            }
-            "mailto", "tel", "sms", "smsto", "geo" -> startActivity(Intent(Intent.ACTION_VIEW, uri))
-        }
+        Links.open(linkContext, uri)
     }
 
-    private fun startActivity(intent: Intent): Boolean {
-        val context: Context = host?.activity ?: appContext
-        if (context !is Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        return try {
-            context.startActivity(intent)
-            true
-        } catch (_: ActivityNotFoundException) {
-            false
-        }
+    /** Dismisses the chat's screen, when it's [KodifChatActivity]. */
+    fun dismiss() {
+        host?.dismiss()
     }
 
     // endregion

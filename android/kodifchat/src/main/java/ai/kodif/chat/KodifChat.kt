@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.webkit.CookieManager
@@ -115,7 +116,8 @@ public object KodifChat {
     @JvmStatic
     public fun shopperChanged() {
         val provider = tokenProvider ?: return onMain { restart(signedOut = true) }
-        provider.fetchToken { jwt -> onMain { restart(signedOut = jwt == null) } }
+        // A failed fetch can't tell who the shopper is now: keep the chat as it is.
+        provider.fetchToken(TokenCallback(answer = { jwt -> onMain { restart(signedOut = jwt == null) } }, failure = {}))
     }
 
     private fun restart(signedOut: Boolean) {
@@ -156,10 +158,34 @@ public object KodifChat {
         context.startActivity(intent)
     }
 
+    /**
+     * Dismisses [KodifChatActivity], e.g. once your app has handled a link from [KodifChatListener.onOpenUrl] and is
+     * showing its own screen. A [KodifChatFragment] you embedded is yours to remove.
+     */
+    @JvmStatic
+    public fun dismiss() {
+        onMain { session?.dismiss() }
+    }
+
+    /**
+     * Opens [url] the way the chat opens a link [KodifChatListener.onOpenUrl] doesn't handle: a Custom Tab for
+     * http/https, the system for mailto, tel, sms and geo, and nothing for other schemes. For a listener that decides
+     * later whether it handles a link.
+     */
+    @JvmStatic
+    public fun openLink(url: String) {
+        val uri = Uri.parse(url)
+        onMain { Links.open(session?.linkContext ?: requireAppContext(), uri) }
+    }
+
     internal fun requireSession(): KodifChatSession = session ?: KodifChatSession(
-        checkNotNull(appContext) { "Call KodifChat.configure(...) first" },
-        checkNotNull(configuration) { "Call KodifChat.configure(...) first" },
+        requireAppContext(),
+        checkNotNull(configuration) { NOT_CONFIGURED },
     ).also { session = it }
+
+    private fun requireAppContext(): Context = checkNotNull(appContext) { NOT_CONFIGURED }
+
+    private const val NOT_CONFIGURED = "Call KodifChat.configure(...) first"
 
     internal fun discardSession() {
         session?.destroy()
