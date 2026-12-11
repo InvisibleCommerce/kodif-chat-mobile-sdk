@@ -68,30 +68,13 @@ final class WebViewIntegrationTests: XCTestCase {
         container.addSubview(session.webView)
     }
 
-    /// The XCTest host often never marks a window key, so ``KodifChat/present()`` (which asks UIKit for the key
-    /// window) would no-op. This window reports itself as key once it's on screen.
-    private final class KeyWindow: UIWindow {
-        override var isKeyWindow: Bool { !isHidden }
-    }
-
     @MainActor
-    private func keyWindow(reportsKey: Bool = false) -> UIWindow {
+    private func keyWindow() -> UIWindow {
         if let window { return window }
-        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-        let scene = scenes.first { $0.activationState == .foregroundActive } ?? scenes.first
-        let host: UIWindow
-        if reportsKey {
-            host = scene.map { KeyWindow(windowScene: $0) } ?? KeyWindow(frame: UIScreen.main.bounds)
-        } else {
-            host = scene.map { UIWindow(windowScene: $0) } ?? UIWindow(frame: UIScreen.main.bounds)
-        }
-        if let scene {
-            host.frame = scene.coordinateSpace.bounds
-        }
-        let root = UIViewController()
-        host.rootViewController = root
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        let host = scene.map { UIWindow(windowScene: $0) } ?? UIWindow(frame: UIScreen.main.bounds)
+        host.rootViewController = UIViewController()
         host.makeKeyAndVisible()
-        root.loadViewIfNeeded()
         window = host
         return host
     }
@@ -223,18 +206,23 @@ final class WebViewIntegrationTests: XCTestCase {
             resetChat()
         }
         KodifChat.configure(integrationId: "test-integration", environment: .custom(bundleURL: try bundleURL(stubWidget)))
-        let root = try XCTUnwrap(keyWindow(reportsKey: true).rootViewController)
+        let root = try XCTUnwrap(keyWindow().rootViewController)
         UIView.setAnimationsEnabled(false)
         defer { UIView.setAnimationsEnabled(true) }
 
-        KodifChat.present(animated: false)
+        // This host never publishes the harness window as UIKit's key window, so `present()` (a lookup of that
+        // window, then `present(from:)`) cannot run here. Presentation, dismiss and openLink still do.
+        KodifChat.present(from: root, animated: false)
         try await waitUntil { (root.presentedViewController as? KodifChatViewController)?.isBeingPresented == false }
-        KodifChat.dismiss()
-        try await waitUntil { root.presentedViewController == nil }
 
         KodifChat.openLink(try XCTUnwrap(URL(string: "https://example.com/help")))
-        try await waitUntil { root.presentedViewController is SFSafariViewController }
-        root.dismiss(animated: false)
+        try await waitUntil {
+            let presented = root.presentedViewController
+            return presented is SFSafariViewController || presented?.presentedViewController is SFSafariViewController
+        }
+
+        KodifChat.dismiss()
+        try await waitUntil { root.presentedViewController == nil }
     }
 
     @MainActor
