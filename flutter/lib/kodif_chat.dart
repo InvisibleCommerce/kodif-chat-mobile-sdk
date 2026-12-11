@@ -22,8 +22,13 @@ class KodifChatEnvironment {
   /// Any bundle URL, for tests.
   KodifChatEnvironment.custom(Uri bundleUrl) : this._(EnvironmentKind.custom, bundleUrl);
 
+  /// The live chat, for your app's releases. The default.
   static const production = KodifChatEnvironment._(EnvironmentKind.production);
+
+  /// Kodif's staging chat, for an integration set up on staging.
   static const staging = KodifChatEnvironment._(EnvironmentKind.staging);
+
+  /// Kodif's own development servers. Only Kodif's developers can use it.
   static const development = KodifChatEnvironment._(EnvironmentKind.development);
 
   final EnvironmentKind _kind;
@@ -34,6 +39,7 @@ class KodifChatEnvironment {
 
 /// Events from the chat. Every callback is optional.
 class KodifChatListener {
+  /// Pass only the callbacks you need.
   const KodifChatListener({this.onOpenUrl, this.onClose, this.onUnreadCountChanged, this.onUnavailable});
 
   /// A link leaving the chat was tapped. Return true if the app handled it (e.g. a deep link to a product screen): the
