@@ -2,7 +2,7 @@ name: kodif_chat
 description: >-
   Kodif Chat for Flutter: your store's Kodif chat, full screen in your iOS and Android app, with shopper sign-in, voice
   mode, attachments, links and an unread-reply count.
-version: 0.1.0
+version: 0.1.1
 homepage: https://github.com/InvisibleCommerce/kodif-chat-mobile-sdk
 repository: https://github.com/InvisibleCommerce/kodif-chat-mobile-sdk/tree/main/flutter
 
