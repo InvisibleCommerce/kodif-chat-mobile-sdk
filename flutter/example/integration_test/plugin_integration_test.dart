@@ -33,8 +33,9 @@ void main() {
     KodifChat.tokenProvider = () async => null;
     KodifChat.listener = KodifChatListener(onOpenUrl: (_) => false);
 
+    // Not shopperChanged(): signing out restarts the chat after the SDK clears its data, which can land on the next
+    // test's chat and count as one of its token asks. That test covers it.
     await expectLater(KodifChat.preload(), completes);
-    await expectLater(KodifChat.shopperChanged(), completes);
   });
 
   // A failed fetch keeps the shopper, so the chat doesn't restart; a null token signs them out, and it does.
@@ -54,6 +55,7 @@ void main() {
 
       await KodifChat.preload();
       await _until(() => asks >= 1, 'the chat to start');
+      await Future<void>.delayed(const Duration(seconds: 3)); // let the start settle before counting from it
       final started = asks;
 
       answer = () async => throw Exception('offline');
