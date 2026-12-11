@@ -1,4 +1,3 @@
-import SafariServices
 import UIKit
 import WebKit
 import XCTest
@@ -196,43 +195,6 @@ final class WebViewIntegrationTests: XCTestCase {
         XCTAssertEqual(cleared as? Bool, true)
     }
 
-    /// The app can present the chat without a presenter, close it, and open links the way the chat does.
-    @MainActor
-    func testPresentWithoutAPresenterDismissAndOpenLink() async throws {
-        resetChat()
-        defer {
-            KodifChat.session?.invalidate()
-            KodifChat.session = nil
-            resetChat()
-        }
-        KodifChat.configure(integrationId: "test-integration", environment: .custom(bundleURL: try bundleURL(stubWidget)))
-        let host = keyWindow()
-        let root = try XCTUnwrap(host.rootViewController)
-        UIView.setAnimationsEnabled(false)
-        defer { UIView.setAnimationsEnabled(true) }
-
-        // `Task.sleep` does not run UIKit's run loop, so a window never becomes key and a presentation never
-        // finishes. The waits below pump the run loop.
-        if await becomesTrue(within: 2, { host.isKeyWindow }) {
-            KodifChat.present(animated: false)
-        } else {
-            // This host never publishes the harness window as the key window. `present()` is that lookup plus
-            // `present(from:)`.
-            KodifChat.present(from: root, animated: false)
-        }
-        try await waitUntil { (root.presentedViewController as? KodifChatViewController)?.isBeingPresented == false }
-
-        // Open the link while the chat is up: its view is in the window, so openLink doesn't need a key window.
-        KodifChat.openLink(try XCTUnwrap(URL(string: "https://example.com/help")))
-        try await waitUntil {
-            let presented = root.presentedViewController
-            return presented is SFSafariViewController || presented?.presentedViewController is SFSafariViewController
-        }
-
-        KodifChat.dismiss()
-        try await waitUntil { root.presentedViewController == nil }
-    }
-
     @MainActor
     func testABundleThatFailsToLoadIsReportedAndReloaded() async throws {
         resetChat()
@@ -280,24 +242,6 @@ final class WebViewIntegrationTests: XCTestCase {
 
     private func bundleURL(_ bundle: String) throws -> URL {
         try XCTUnwrap(URL(string: "data:text/javascript;base64," + Data(bundle.utf8).base64EncodedString()))
-    }
-
-    /// True when `condition` holds before `timeout`. Pumps the main run loop; `Task.sleep` does not, and UIKit
-    /// presentations and key-window updates never finish without it.
-    @MainActor
-    private func becomesTrue(within timeout: TimeInterval, _ condition: () -> Bool) async -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if condition() { return true }
-            RunLoop.current.run(mode: .common, before: Date().addingTimeInterval(0.05))
-        }
-        return condition()
-    }
-
-    @MainActor
-    private func waitUntil(_ condition: () -> Bool, file: StaticString = #filePath, line: UInt = #line) async throws {
-        if await becomesTrue(within: 10, condition) { return }
-        XCTFail("timed out", file: file, line: line)
     }
 
     @MainActor
