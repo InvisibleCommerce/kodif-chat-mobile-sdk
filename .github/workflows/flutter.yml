@@ -35,6 +35,7 @@ jobs:
           dart run pigeon --input pigeon/messages.dart
           git diff --exit-code -- .
 
+      # Not lib/src: messages.g.dart is Pigeon's output exactly as generated (the step above), so never format it.
       - run: dart format --output none --set-exit-if-changed lib/kodif_chat.dart test example/lib example/integration_test pigeon
 
       - run: flutter analyze
