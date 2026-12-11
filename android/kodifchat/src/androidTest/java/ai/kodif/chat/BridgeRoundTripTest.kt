@@ -1,11 +1,17 @@
 package ai.kodif.chat
 
+import android.content.Intent
+import android.content.IntentFilter
 import android.util.Base64
+import androidx.lifecycle.Lifecycle
+import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.json.JSONArray
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -82,13 +88,12 @@ class BridgeRoundTripTest {
         // Not on screen, so the reply counts as unread.
         assertEquals(1, unreadCounts.poll(10, TimeUnit.SECONDS))
 
-        val received = poll("JSON.stringify(window.__received || [])") { it.contains("\"token\"") && it.contains("\"customContext\"") }
-        val messages = JSONArray(received).let { array -> (0 until array.length()).map { array.getJSONObject(it) } }
+        val messages = receivedMessages { it.contains("\"token\"") && it.contains("\"customContext\"") }
         val token = messages.first { it.getString("type") == "token" }
         assertEquals("8d5e2c1a", token.getString("id"))
         assertEquals("test-jwt", token.getString("jwt"))
         // The app's state is sent after every load. Under instrumentation no activity has started, so it's background.
-        assertTrue(received, messages.any { it.getString("type") == "appState" })
+        assertTrue(messages.toString(), messages.any { it.getString("type") == "appState" })
         assertEquals("cart", messages.first { it.getString("type") == "customContext" }.getJSONObject("context").getString("screen"))
 
         assertEquals("true", evaluate("window.isSecureContext"))
@@ -112,6 +117,69 @@ class BridgeRoundTripTest {
         evaluate("__click('https://example.com/new-window', '_blank')")
         assertEquals("https://example.com/new-window", opened.poll(10, TimeUnit.SECONDS))
         assertEquals("\"https://appassets.androidplatform.net/kodif-chat/index.html\"", evaluate("location.href"))
+    }
+
+    @Test
+    fun aTokenThatCantBeFetchedAnswersAnonymous() {
+        instrumentation.runOnMainSync { KodifChat.tokenProvider = TokenProvider { callback -> callback.fail() } }
+        val incoming = start(stubBundleUrl)
+        assertTrue(incoming.poll(30, TimeUnit.SECONDS) is Bridge.Incoming.RequestToken)
+
+        val token = receivedMessages { it.contains("\"token\"") }.first { it.getString("type") == "token" }
+        assertTrue(token.isNull("jwt"))
+    }
+
+    /** A failed fetch leaves the shopper as they were; a null token is a sign-out, which restarts the chat. */
+    @Test
+    fun shopperChangedKeepsTheChatWhenTheTokenCantBeFetched() {
+        val incoming = start(stubBundleUrl)
+        assertTrue(incoming.poll(30, TimeUnit.SECONDS) is Bridge.Incoming.RequestToken)
+        evaluate("window.__marker = 'page'")
+        incoming.clear() // the first load's reply
+
+        instrumentation.runOnMainSync {
+            KodifChat.tokenProvider = TokenProvider { callback -> callback.fail() }
+            KodifChat.shopperChanged()
+        }
+        assertNull("the chat restarted", incoming.poll(1, TimeUnit.SECONDS))
+
+        instrumentation.runOnMainSync {
+            KodifChat.tokenProvider = TokenProvider { callback -> callback(null) }
+            KodifChat.shopperChanged()
+        }
+        assertTrue("the chat didn't restart", incoming.poll(30, TimeUnit.SECONDS) is Bridge.Incoming.RequestToken)
+        assertEquals("null", evaluate("window.__marker === undefined ? null : window.__marker"))
+    }
+
+    /** Without a chat on screen, a link opens from the application context, as a new task. */
+    @Test
+    fun openLinkHandsAMailtoLinkToTheSystem() {
+        instrumentation.runOnMainSync {
+            KodifChat.configure(instrumentation.targetContext, "test-integration", KodifChat.Environment.Custom(stubBundleUrl))
+        }
+        val filter = IntentFilter(Intent.ACTION_VIEW).apply { addDataScheme("mailto") }
+        val monitor = instrumentation.addMonitor(filter, null, true)
+        try {
+            KodifChat.openLink("mailto:help@example.com")
+            instrumentation.waitForIdleSync()
+            assertEquals(1, monitor.hits)
+        } finally {
+            instrumentation.removeMonitor(monitor)
+        }
+    }
+
+    @Test
+    fun dismissFinishesTheChatActivity() {
+        instrumentation.runOnMainSync {
+            KodifChat.configure(instrumentation.targetContext, "test-integration", KodifChat.Environment.Custom(stubBundleUrl))
+        }
+        ActivityScenario.launch(KodifChatActivity::class.java).use { scenario ->
+            scenario.moveToState(Lifecycle.State.RESUMED)
+            instrumentation.runOnMainSync { KodifChat.dismiss() }
+            val deadline = System.currentTimeMillis() + 10_000
+            while (scenario.state != Lifecycle.State.DESTROYED && System.currentTimeMillis() < deadline) Thread.sleep(100)
+            assertEquals(Lifecycle.State.DESTROYED, scenario.state)
+        }
     }
 
     @Test
@@ -139,6 +207,12 @@ class BridgeRoundTripTest {
         }
         assertTrue("evaluateJavascript timed out", latch.await(10, TimeUnit.SECONDS))
         return result
+    }
+
+    /** The messages the stub widget received, once [done] holds for their JSON. */
+    private fun receivedMessages(done: (String) -> Boolean): List<JSONObject> {
+        val array = JSONArray(poll("JSON.stringify(window.__received || [])", done))
+        return (0 until array.length()).map { array.getJSONObject(it) }
     }
 
     private fun poll(script: String, done: (String) -> Boolean): String {

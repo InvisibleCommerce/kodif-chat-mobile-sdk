@@ -32,6 +32,10 @@ one (when it starts, and again when a token expires). When the shopper signs in 
 returns no token (the shopper signed out), the chat first forgets the previous shopper by clearing its data on the
 device, so their conversations aren't shown to whoever uses the app next.
 
+When the token can't be fetched (the device is offline, your backend errors), the provider reports a **failure**
+instead of returning no token. A failure isn't a sign-out: `shopperChanged()` then leaves the chat as it is, and a
+chat asking for a token carries on anonymous until it asks again.
+
 ## iOS
 
 ### Install
@@ -40,7 +44,7 @@ In Xcode, choose **File → Add Package Dependencies…**, enter `https://github
 and add the `KodifChat` product to your app. In `Package.swift`:
 
 ```swift
-.package(url: "https://github.com/InvisibleCommerce/kodif-chat-mobile-sdk", from: "0.1.0"),
+.package(url: "https://github.com/InvisibleCommerce/kodif-chat-mobile-sdk", from: "0.2.0"),
 // ...
 .product(name: "KodifChat", package: "kodif-chat-mobile-sdk"),
 ```
@@ -61,6 +65,8 @@ KodifChat.preload()
 
 // UIKit
 KodifChat.present(from: viewController)
+// or from the key window's topmost view controller:
+KodifChat.present()
 // or present it yourself:
 viewController.present(KodifChatViewController(), animated: true)
 ```
@@ -81,7 +87,7 @@ struct ContentView: View {
 ```
 
 The chat is shown edge to edge and handles the safe area and the keyboard itself. When the shopper closes it, it
-dismisses itself.
+dismisses itself; `KodifChat.dismiss()` closes it from the app.
 
 ### Signed-in shoppers
 
@@ -90,7 +96,12 @@ Fetch the shopper's token from your backend (see [Shopper tokens](#shopper-token
 ```swift
 KodifChat.tokenProvider = { completion in
     // Call completion from any thread: a JWT from your backend for a signed-in shopper, nil for an anonymous one.
-    MyBackend.fetchChatToken { jwt in completion(jwt) }
+    MyBackend.fetchChatToken { result in
+        switch result {
+        case let .success(jwt): completion(jwt)
+        case .failure: completion.fail() // couldn't fetch it: keep the current shopper
+        }
+    }
 }
 ```
 
@@ -142,7 +153,8 @@ final class ChatEvents: KodifChatDelegate {
 KodifChat.delegate = chatEvents // held weakly: keep a reference
 ```
 
-Every method is optional.
+Every method is optional. To handle some links and leave the rest to the chat, return true and call
+`KodifChat.openLink(url)` for the others: it opens them the way the chat does.
 
 ### Other options
 
@@ -170,7 +182,7 @@ dependencyResolutionManagement {
 
 // app/build.gradle.kts
 dependencies {
-    implementation("com.github.InvisibleCommerce:kodif-chat-mobile-sdk:0.1.0")
+    implementation("com.github.InvisibleCommerce:kodif-chat-mobile-sdk:0.2.0")
 }
 ```
 
@@ -191,8 +203,8 @@ KodifChat.open(this)
 ```
 
 `open` shows the chat full screen in `KodifChatActivity`, which is edge to edge, keeps the chat clear of the system
-bars, and resizes with the keyboard. To embed the chat in your own screen instead, add a `KodifChatFragment`, and
-remove it in `KodifChatListener.onClose`.
+bars, and resizes with the keyboard. `KodifChat.dismiss()` closes it from the app. To embed the chat in your own
+screen instead, add a `KodifChatFragment`, and remove it in `KodifChatListener.onClose`.
 
 ### Signed-in shoppers
 
@@ -201,7 +213,10 @@ Fetch the shopper's token from your backend (see [Shopper tokens](#shopper-token
 ```kotlin
 KodifChat.tokenProvider = TokenProvider { callback ->
     // From any thread: a JWT from your backend for a signed-in shopper, null for an anonymous one.
-    myBackend.fetchChatToken { jwt -> callback(jwt) }
+    myBackend.fetchChatToken(
+        onSuccess = { jwt -> callback(jwt) },
+        onError = { callback.fail() }, // couldn't fetch it: keep the current shopper
+    )
 }
 
 KodifChat.shopperChanged() // after the shopper signs in or out
@@ -241,7 +256,8 @@ KodifChat.listener = object : KodifChatListener {
 }
 ```
 
-Every method is optional. `KodifChat.unreadCount` counts the replies that arrived while the shopper wasn't looking (the
+Every method is optional. To handle some links and leave the rest to the chat, return true from `onOpenUrl` and call
+`KodifChat.openLink(url)` for the others: it opens them the way the chat does. `KodifChat.unreadCount` counts the replies that arrived while the shopper wasn't looking (the
 chat off screen, or the app in the background); showing the chat resets it to 0. The listener is held strongly, so set it from something that outlives the chat (your
 `Application`), or set it back to `null` in the owning activity's `onDestroy`.
 

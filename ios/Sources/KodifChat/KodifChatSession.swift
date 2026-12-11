@@ -1,4 +1,3 @@
-import SafariServices
 import UIKit
 import WebKit
 
@@ -112,10 +111,14 @@ final class KodifChatSession: NSObject {
                 send(Bridge.token(id: id, jwt: nil))
                 return
             }
-            // The provider may call back on any thread.
-            provider { @Sendable [weak self] jwt in
+            // The provider may call back on any thread. A failed fetch carries on anonymous.
+            let answer: @Sendable (String?) -> Void = { [weak self] jwt in
                 Task { @MainActor [weak self] in self?.send(Bridge.token(id: id, jwt: jwt)) }
             }
+            provider(KodifChat.TokenCompletion(answer: answer, failure: {
+                print("[KodifChat] The token provider failed; the chat carries on anonymous.")
+                answer(nil)
+            }))
         case .close:
             hostController?.dismissChat()
             KodifChat.delegate?.kodifChatDidClose()
@@ -133,32 +136,10 @@ final class KodifChatSession: NSObject {
 
     // MARK: Links
 
-    /// A link left the page: the delegate's, else an in-app Safari view (http/https) or the system (mailto, tel, …).
+    /// A link left the page: the delegate's, else ``KodifChat/openLink(_:)``.
     func open(_ url: URL) {
         if KodifChat.delegate?.kodifChat(openURL: url) == true { return }
-        switch url.scheme?.lowercased() {
-        case "http", "https":
-            if let presenter = topViewController() {
-                presenter.present(SFSafariViewController(url: url), animated: true)
-            } else {
-                UIApplication.shared.open(url)
-            }
-        case "mailto", "tel", "sms", "facetime", "facetime-audio":
-            UIApplication.shared.open(url)
-        default:
-            break
-        }
-    }
-
-    private func topViewController() -> UIViewController? {
-        var top: UIViewController? = hostController?.viewIfLoaded?.window != nil
-            ? hostController
-            : UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-                .flatMap(\.windows).first(where: \.isKeyWindow)?.rootViewController
-        while let presented = top?.presentedViewController, !presented.isBeingDismissed {
-            top = presented
-        }
-        return top
+        KodifChat.openLink(url)
     }
 }
 
