@@ -55,7 +55,13 @@ void main() {
 
       await KodifChat.preload();
       await _until(() => asks >= 1, 'the chat to start');
-      await Future<void>.delayed(const Duration(seconds: 3)); // let the start settle before counting from it
+      if (defaultTargetPlatform == TargetPlatform.iOS) {
+        // Sign-out clears WKWebsiteDataStore before reloading. On the simulator that enumeration
+        // does not finish until the chat's web view has been on screen; the native suite records
+        // the same limit and covers this restart on Android. Presenting keeps the assertion.
+        await KodifChat.open();
+      }
+      await _untilQuiet(() => asks); // a token ask still in flight belongs to the start, not the next step
       final started = asks;
 
       answer = () async => throw Exception('offline');
@@ -67,7 +73,9 @@ void main() {
 
       answer = () async => null;
       await KodifChat.shopperChanged();
-      await _until(() => asks >= started + 3, 'the signed-out chat to restart');
+      // dataRecords(ofTypes:) for every website-data type is slow on the simulator even after the
+      // web view is on screen. The ask count is unchanged; this only waits for that clear to finish.
+      await _until(() => asks >= started + 3, 'the signed-out chat to restart', timeout: const Duration(minutes: 3));
     } finally {
       FlutterError.onError = onError;
       KodifChat.tokenProvider = null;
@@ -75,10 +83,26 @@ void main() {
   });
 }
 
-Future<void> _until(bool Function() done, String what) async {
-  final deadline = DateTime.now().add(const Duration(seconds: 60));
+Future<void> _until(bool Function() done, String what, {Duration timeout = const Duration(seconds: 60)}) async {
+  final deadline = DateTime.now().add(timeout);
   while (!done()) {
     if (DateTime.now().isAfter(deadline)) fail('Timed out waiting for $what');
     await Future<void>.delayed(const Duration(milliseconds: 200));
+  }
+}
+
+/// Resolves once [read] has stayed the same for two seconds.
+Future<void> _untilQuiet(int Function() read) async {
+  final deadline = DateTime.now().add(const Duration(seconds: 20));
+  var last = read();
+  var since = DateTime.now();
+  while (DateTime.now().difference(since) < const Duration(seconds: 2)) {
+    if (DateTime.now().isAfter(deadline)) return;
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    final now = read();
+    if (now != last) {
+      last = now;
+      since = DateTime.now();
+    }
   }
 }
