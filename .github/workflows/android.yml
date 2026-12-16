@@ -10,6 +10,17 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  workflow-checks:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: bash -n .github/scripts/merge-dependabot.sh
+      - run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s .github/tests -v
+
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 30

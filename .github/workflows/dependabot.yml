@@ -1,0 +1,43 @@
+name: Dependabot auto-merge
+
+on:
+  workflow_run:
+    workflows: [Android, iOS, Flutter, Dependabot approval]
+    types: [completed]
+  check_run:
+    types: [completed]
+  # Pick up already-approved updates when this workflow is first installed.
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/dependabot.yml
+      - .github/scripts/merge-dependabot.sh
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: dependabot-merge
+  cancel-in-progress: false
+
+jobs:
+  merge:
+    name: Merge Dependabot updates
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: read
+      checks: read
+      statuses: read
+    steps:
+      # workflow_run can follow untrusted PR builds. Only execute our main-branch code;
+      # never check out a dependency PR or consume its build artifacts.
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Merge approved Dependabot updates with passing checks
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash .github/scripts/merge-dependabot.sh
