@@ -1,0 +1,16 @@
+name: Dependabot approval
+
+on:
+  pull_request_review:
+    types: [submitted]
+
+# This PR-defined workflow only signals completion. The default-branch workflow_run
+# consumer independently checks the current PR, approval, checks and bot provenance.
+# Keep this job free of actions, checkouts, secrets and write permissions.
+permissions: {}
+
+jobs:
+  approved:
+    runs-on: ubuntu-latest
+    steps:
+      - run: ':'
