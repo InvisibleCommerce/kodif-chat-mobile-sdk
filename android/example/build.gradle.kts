@@ -12,7 +12,7 @@ val localProperties = Properties().apply {
 
 android {
     namespace = "ai.kodif.chat.example"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "ai.kodif.chat.example"
